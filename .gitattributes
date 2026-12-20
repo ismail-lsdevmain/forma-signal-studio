@@ -1,0 +1,5 @@
+vision_bundle.mjs linguist-vendored
+wasm/** linguist-vendored
+face.obj linguist-vendored
+face.task binary
+*.wasm binary

@@ -113,6 +113,20 @@
         radial-gradient(#ffffff12 1px, transparent 1px) 0 0/18px 18px,
         #0e0f19;
     }
+    #camera {
+      background: #b29aff;
+      color: #151125;
+    }
+    #error {
+      color: #ffbea5;
+    }
+    #error:empty,
+    [hidden],
+    .live #metrics > div:first-child,
+    .live article {
+      display: none;
+    }
+    #video,
     #mesh {
       position: absolute;
       width: 100%;
@@ -236,12 +250,15 @@
     <div class="row intro">
       <div>
         <h1>Signal studio</h1>
-        <p>Explore a simulated interview, ten seconds at a time.</p>
+        <p>Try the demo or track facial movement with your camera.</p>
       </div>
+      <button id="camera">Start camera</button>
     </div>
+    <p id="error" role="alert"></p>
     <section>
       <div id="scene">
-        <canvas id="mesh"></canvas>
+        <video id="video" muted playsinline hidden></video
+        ><canvas id="mesh"></canvas>
         <div class="overlay">
           <div class="row">
             <span class="badge" id="mode" aria-live="polite"
@@ -267,7 +284,8 @@
       <canvas id="wave"></canvas>
     </article>
     <footer>
-      All readings are simulated. This demo uses no camera or microphone.
+      Demo readings are simulated. Camera frames stay in this browser. No
+      microphone access.
     </footer>
   </main>
   <script type="module" src="studio.js"></script>

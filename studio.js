@@ -23,6 +23,8 @@ $("metrics").innerHTML = labels
       "></canvas></div>",
   )
   .join("");
+const video = $("video");
+let session = null;
 const rows = [];
 let t = 0,
   paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -54,10 +56,16 @@ function draw() {
   const [c, w, h] = surface("mesh");
   const angle = 0.38 * sin(t * 0.65 + 0.8),
     scale = Math.min(h / 21, w / 19);
-  const coords = vertices.map(([x, y, z]) => [
-    w / 2 + scale * (x * Math.cos(angle) + (z - 3) * sin(angle)),
-    h / 2 - scale * (y + 0.5),
-  ]);
+  const k = Math.min(w / video.videoWidth, h / video.videoHeight);
+  const coords = session?.live
+    ? session.points?.map(({ x, y }) => [
+        w / 2 + (x - 0.5) * video.videoWidth * k,
+        h / 2 + (y - 0.5) * video.videoHeight * k,
+      ])
+    : vertices.map(([x, y, z]) => [
+        w / 2 + scale * (x * Math.cos(angle) + (z - 3) * sin(angle)),
+        h / 2 - scale * (y + 0.5),
+      ]);
   $("count").textContent = (coords?.length || 0) + " LANDMARKS";
   if (!coords) return;
   const grad = c.createLinearGradient(0, 0, 0, h);
@@ -77,7 +85,7 @@ function draw() {
   c.stroke();
   c.globalAlpha = 1;
   c.shadowColor = "#a38aff";
-  c.shadowBlur = 8;
+  c.shadowBlur = session?.live ? 0 : 8;
   for (const p of coords) {
     c.beginPath();
     c.arc(...p, 1.45, 0, 7);
@@ -86,7 +94,7 @@ function draw() {
 }
 function charts() {
   const recent = rows.slice(-150);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < (session?.live ? 4 : 5); i++) {
     const bars = i === 4,
       [c, w, h] = surface(bars ? "wave" : "s" + i);
     c.strokeStyle = colors[i] || "#ad94ff";
@@ -125,6 +133,12 @@ function charts() {
 function render() {
   draw();
   charts();
+  if (session?.live) {
+    $("status").textContent = session.points
+      ? "Face detected · Movement scores"
+      : "No face detected";
+    return;
+  }
   $("pause").textContent = paused ? "▶　Resume" : "Ⅱ　Pause";
   $("status").textContent = paused ? "Demo paused" : "Simulated signals";
 }
@@ -136,7 +150,7 @@ function restart() {
   }
   render();
 }
-$("reset").onclick = restart;
+$("reset").onclick = () => stopCamera();
 $("pause").onclick = () => {
   paused = !paused;
   render();
@@ -144,9 +158,133 @@ $("pause").onclick = () => {
 window.addEventListener("resize", render);
 restart();
 setInterval(() => {
-  if (paused || document.hidden) return;
+  if (document.hidden) return;
+  if (session?.live) {
+    try {
+      readFace(session);
+    } catch {
+      stopCamera("Tracking failed. Please restart the camera.");
+    }
+    return;
+  }
+  if (paused) return;
   t = Math.round(t * 10 + 1) / 10;
   rows.shift();
   rows.push([t, ...sample(t)]);
   render();
 }, 100);
+
+function readFace(current) {
+  if (video.readyState < 2) return;
+  const now = performance.now();
+  const result = current.tracker.detectForVideo(video, now);
+  current.points = result.faceLandmarks[0];
+  const scores = Object.fromEntries(
+    (result.faceBlendshapes[0]?.categories ?? []).map((c) => [
+      c.categoryName,
+      c.score,
+    ]),
+  );
+  t = (now - current.start) / 1000;
+  const face = current.points
+    ? [
+        scores.browInnerUp * 100,
+        (scores.eyeBlinkLeft + scores.eyeBlinkRight) * 50,
+        scores.jawOpen * 100,
+      ]
+    : [null, null, null];
+  rows.push([t, null, ...face, null]);
+  while (rows[0][0] < t - 10) rows.shift();
+  render();
+}
+
+function stopCamera(message = "") {
+  const previous = session;
+  session = null;
+  previous?.stream?.getTracks().forEach((track) => track.stop());
+  video.srcObject = null;
+  video.hidden = true;
+  previous?.tracker?.close();
+  document.body.classList.remove("live");
+  $("pause").hidden = false;
+  $("reset").textContent = "↻　Restart demo";
+  $("camera").textContent = "Start camera";
+  $("mode").textContent = "Simulated demo";
+  $("error").textContent = message;
+  restart();
+}
+
+async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    stopCamera(
+      "Camera access requires a supported browser on HTTPS or localhost.",
+    );
+    return;
+  }
+  const current = {};
+  session = current;
+  $("error").textContent = "";
+  $("camera").textContent = "Cancel camera";
+  $("mode").textContent = "Demo · Connecting";
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: false,
+    });
+    // A permission prompt can outlive the session that opened it.
+    if (session !== current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    current.stream = stream;
+    stream.getVideoTracks()[0].onended = () => {
+      if (session === current) stopCamera("Camera disconnected.");
+    };
+    video.srcObject = stream;
+    await video.play();
+    if (session !== current) return;
+    const { FaceLandmarker, FilesetResolver } =
+      await import("./vision_bundle.mjs");
+    const tracker = await FaceLandmarker.createFromOptions(
+      await FilesetResolver.forVisionTasks("./wasm"),
+      {
+        baseOptions: { modelAssetPath: "./face.task" },
+        runningMode: "VIDEO",
+        outputFaceBlendshapes: true,
+        numFaces: 1,
+      },
+    );
+    if (session !== current) {
+      tracker.close();
+      return;
+    }
+    Object.assign(current, { tracker, live: true, start: performance.now() });
+    rows.length = 0;
+    rows.push([0, null, null, null, null, null]);
+    t = 0;
+    video.hidden = false;
+    document.body.classList.add("live");
+    $("pause").hidden = true;
+    $("mode").textContent = "Live camera";
+    $("camera").textContent = "Stop camera";
+    $("reset").textContent = "Back to demo";
+    render();
+  } catch (error) {
+    if (session !== current) return;
+    const messages = {
+      NotAllowedError:
+        "Camera permission denied. Allow camera access in site settings to try again.",
+      NotFoundError: "No camera found. Connect a camera and try again.",
+      NotReadableError:
+        "Camera unavailable. Close other apps using it and try again.",
+    };
+    stopCamera(
+      messages[error.name] ??
+        "Could not start face tracking. Check the model and camera, then retry.",
+    );
+  }
+}
+$("camera").onclick = () => (session ? stopCamera() : startCamera());
+window.addEventListener("pagehide", () => {
+  if (session) stopCamera();
+});

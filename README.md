@@ -1,6 +1,6 @@
 # Forma Signal Studio
 
-Forma is a browser dashboard for exploring voice and facial movement during interview practice. This first public preview is adapted from a larger prototype. It runs on simulated data, so you can try the layout without granting camera or microphone access.
+Forma shows how your eyebrows, eyes and jaw move during interview practice. Start with the simulated demo or choose **Start camera** to track one face. Camera mode requests video only. Frames stay in your browser and the app does not save them.
 
 ![Forma showing a rotating face mesh and ten seconds of simulated readings](dashboard.png)
 
@@ -18,8 +18,19 @@ Open [localhost:8765](http://localhost:8765). On Windows, use `py` in place of `
 
 Pause the demo to inspect the last ten seconds. Restart restores the original data window and keeps the current pause setting. If your device requests reduced motion, the demo starts paused.
 
-## What the charts show
+## Camera mode
 
-[studio.js](studio.js) generates four sample traces and an audio level every 100 ms. It keeps only the most recent ten seconds in memory. The face rotates independently of the graphs. Its 468 vertices come from the [MediaPipe canonical face mesh](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj), included as `face.obj` under the [Apache 2.0 license](LICENSE-mediapipe).
+Use localhost or HTTPS and allow camera access when prompted. The first start loads MediaPipe from the local server. **Stop camera** releases the stream and returns to the demo. If permission is denied, the demo stays available. Change the camera permission in your browser's site settings to retry.
 
-The next step for this preview is connecting the mesh to live webcam landmarks.
+The live mesh shows 478 landmarks. The three charts show inner brow raise, average left and right eye closure, and jaw opening. These are model scores scaled to 0–100. Missing faces leave gaps. The readings cannot establish honesty or intent.
+
+The demo uses a rotating 468-point reference mesh and independently simulated signals. Pitch and audio level are available only in the demo. The app never requests microphone access.
+
+## Browser checks
+
+In a Python virtual environment with Playwright and Chromium installed, run
+`python tests/camera.py` from the repository root. The test uses a synthetic camera with no face. For the detection check, run `python tests/camera.py path/to/face.y4m` with a YUV4MPEG2 video showing one face. Both runs check demo playback, camera shutdown, permission denial and mobile layout.
+
+## Bundled files
+
+The app uses [MediaPipe Tasks Vision 0.10.14](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.14), the [Face Landmarker float16 model](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) and the [canonical face mesh](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj). See the [MediaPipe license](LICENSE-mediapipe).
