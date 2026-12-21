@@ -113,6 +113,37 @@
         radial-gradient(#ffffff12 1px, transparent 1px) 0 0/18px 18px,
         #0e0f19;
     }
+    .devices,
+    #audio-panel {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    #audio-panel {
+      padding: 20px;
+      background: #151523;
+      border: 1px solid #383548;
+      border-radius: 14px;
+      margin-bottom: 18px;
+      justify-content: space-between;
+    }
+    #audio-panel b {
+      font: 20px monospace;
+      color: #71dfcc;
+    }
+    #meter {
+      width: min(220px, 100%);
+    }
+    #mic-error {
+      color: #ffbea5;
+    }
+    #audio-panel[hidden],
+    #mic-error:empty,
+    .listening:not(.live) section,
+    .listening article {
+      display: none;
+    }
     #camera {
       background: #b29aff;
       color: #151125;
@@ -250,11 +281,27 @@
     <div class="row intro">
       <div>
         <h1>Signal studio</h1>
-        <p>Try the demo or track facial movement with your camera.</p>
+        <p>Try the demo or choose a live input.</p>
       </div>
-      <button id="camera">Start camera</button>
+      <div class="devices">
+        <button id="camera">Start camera</button
+        ><button id="mic">Start microphone</button>
+      </div>
     </div>
     <p id="error" role="alert"></p>
+    <p id="mic-error" role="alert"></p>
+    <div id="audio-panel" hidden>
+      <h2>Live microphone</h2>
+      <span>Pitch <b id="pitch">—</b></span>
+      <span>RMS <b id="level">—</b></span>
+      <meter
+        id="meter"
+        aria-label="Microphone RMS"
+        min="0"
+        max="1"
+        value="0"
+      ></meter>
+    </div>
     <section>
       <div id="scene">
         <video id="video" muted playsinline hidden></video
@@ -284,8 +331,8 @@
       <canvas id="wave"></canvas>
     </article>
     <footer>
-      Demo readings are simulated. Camera frames stay in this browser. No
-      microphone access.
+      Demo readings are simulated. Live audio and video stay in this browser.
+      Each device requires separate permission.
     </footer>
   </main>
   <script type="module" src="studio.js"></script>

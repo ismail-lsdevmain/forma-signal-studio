@@ -20,16 +20,24 @@ Pause the demo to inspect the last ten seconds. Restart restores the original da
 
 ## Camera mode
 
-Use localhost or HTTPS and allow camera access when prompted. The first start loads MediaPipe from the local server. **Stop camera** releases the stream and returns to the demo. If permission is denied, the demo stays available. Change the camera permission in your browser's site settings to retry.
+Use localhost or HTTPS and allow camera access when prompted. The first start loads MediaPipe from the local server. **Stop camera** releases video and returns to the demo if the microphone is off. If permission is denied, the demo stays available. Change the camera permission in your browser's site settings to retry.
 
 The live mesh shows 478 landmarks. The three charts show inner brow raise, average left and right eye closure, and jaw opening. These are model scores scaled to 0–100. Missing faces leave gaps. The readings cannot establish honesty or intent.
 
-The demo uses a rotating 468-point reference mesh and independently simulated signals. Pitch and audio level are available only in the demo. The app never requests microphone access.
+The demo uses a rotating 468-point reference mesh and independently simulated signals. Starting the microphone hides the simulated readings.
 
-## Browser checks
+## Microphone
+
+Choose **Start microphone** on HTTPS or localhost. The microphone works alone or alongside the camera. Each stop button releases only its own device. **Back to demo** releases both. Audio is analyzed locally without recording or playing it through your speakers.
+
+Hold a vowel and change your pitch. The app estimates pitch from 70 to 420 Hz by finding repeating patterns in the waveform. RMS measures the signal level relative to digital full scale. It depends on microphone gain and is not a sound pressure measurement. A dash means the level is too low or the estimator found no reliable pitch. Background noise and overlapping speakers can cause errors.
+
+## Checks
+
+Run `node tests/signals.test.mjs` to check synthetic tones, quiet audio and silence at 44.1, 48 and 96 kHz.
 
 In a Python virtual environment with Playwright and Chromium installed, run
-`python tests/camera.py` from the repository root. The test uses a synthetic camera with no face. For the detection check, run `python tests/camera.py path/to/face.y4m` with a YUV4MPEG2 video showing one face. Both runs check demo playback, camera shutdown, permission denial and mobile layout.
+`python tests/camera.py` from the repository root. The test uses a synthetic camera with no face. For the detection check, run `python tests/camera.py path/to/face.y4m` with a YUV4MPEG2 video showing one face. Both runs check demo playback, a simulated 220 Hz microphone, independent device shutdown, permission denial, cancellation and mobile layout.
 
 ## Bundled files
 

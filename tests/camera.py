@@ -26,14 +26,44 @@ with ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server, 
     expect(page.locator("#status")).to_have_text("Demo paused")
     page.click("#pause")
     expect(page.locator("#time")).to_have_text("00:00:11")
+    mic = page.locator("#mic")
+    page.evaluate("""() => {
+        const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async constraints => {
+            if (!constraints.audio) return get(constraints);
+            if (constraints.video) throw Error("Unexpected camera request");
+            const ctx = window.tone = new AudioContext();
+            const osc = ctx.createOscillator();
+            osc.frequency.value = 220;
+            const out = ctx.createMediaStreamDestination();
+            osc.connect(out);
+            osc.start();
+            return window.sound = out.stream;
+        };
+    }""")
+    mic.click()
+    expect(page.locator("#pitch")).to_have_text("220 Hz")
+    assert 0.69 < float(page.inner_text("#level")) < 0.72
+    expect(page.locator("#scene")).to_be_hidden()
     camera.click()
     expect(camera).to_have_text("Stop camera", timeout=20000)
     expect(count).to_have_text("478 LANDMARKS" if len(sys.argv) > 1 else "0 LANDMARKS")
     expect(page.locator("article")).to_be_hidden()
     page.evaluate("window.capture = document.querySelector('video').srcObject")
     assert page.evaluate("capture.getAudioTracks().length === 0")
+    expect(page.locator("#pitch")).to_have_text("220 Hz")
+    mic.click()
+    assert page.evaluate("sound.getTracks()[0].readyState === 'ended'")
+    assert page.evaluate("capture.active")
+    page.evaluate("tone.close()")
+    mic.click()
+    expect(page.locator("#pitch")).to_have_text("220 Hz")
     camera.click()
     assert page.evaluate("capture.getTracks().every(t => t.readyState === 'ended')")
+    assert page.evaluate("sound.active")
+    page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+    assert page.evaluate("!sound.active")
+    page.evaluate("tone.close()")
     expect(count).to_have_text("468 LANDMARKS")
     expect(page.locator("article")).to_be_visible()
     page.set_viewport_size({"width":375,"height":800})
@@ -44,7 +74,23 @@ with ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server, 
     camera.click()
     expect(page.locator("#error")).to_contain_text("permission denied")
     expect(count).to_have_text("468 LANDMARKS")
+    mic.click()
+    expect(page.locator("#mic-error")).to_contain_text("permission denied")
+    page.evaluate("""() => {
+        navigator.mediaDevices.getUserMedia = () => new Promise(resolve => {
+            window.finish = () => {
+                window.late = document.createElement('canvas').captureStream();
+                resolve(late);
+            };
+        });
+    }""")
+    mic.click()
+    page.wait_for_function("!!window.finish")
+    mic.click()
+    page.evaluate("finish()")
+    page.wait_for_function("!late.active")
+    expect(page.locator("#audio-panel")).to_be_hidden()
     assert not errors, errors
     browser.close()
     server.shutdown()
-    print("Camera and demo checks passed")
+    print("Camera, microphone and demo checks passed")

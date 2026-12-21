@@ -1,3 +1,4 @@
+import { stopMicrophone } from "./microphone.js";
 const $ = (id) => document.getElementById(id);
 const lines = (await (await fetch("face.obj")).text()).split("\n");
 const vertices = lines
@@ -150,12 +151,16 @@ function restart() {
   }
   render();
 }
-$("reset").onclick = () => stopCamera();
+$("reset").onclick = () => {
+  stopMicrophone();
+  stopCamera();
+};
 $("pause").onclick = () => {
   paused = !paused;
   render();
 };
 window.addEventListener("resize", render);
+new ResizeObserver(render).observe($("scene"));
 restart();
 setInterval(() => {
   if (document.hidden) return;
@@ -167,7 +172,7 @@ setInterval(() => {
     }
     return;
   }
-  if (paused) return;
+  if (paused || document.body.classList.contains("listening")) return;
   t = Math.round(t * 10 + 1) / 10;
   rows.shift();
   rows.push([t, ...sample(t)]);
@@ -207,7 +212,9 @@ function stopCamera(message = "") {
   previous?.tracker?.close();
   document.body.classList.remove("live");
   $("pause").hidden = false;
-  $("reset").textContent = "↻　Restart demo";
+  $("reset").textContent = document.body.classList.contains("listening")
+    ? "Back to demo"
+    : "↻　Restart demo";
   $("camera").textContent = "Start camera";
   $("mode").textContent = "Simulated demo";
   $("error").textContent = message;
