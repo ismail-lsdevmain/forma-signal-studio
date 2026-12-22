@@ -1,4 +1,4 @@
-"""Run from the repository root. Optionally supply a Y4M clip of one face."""
+"""Run from the repository root. Optional arguments: face.y4m and a 6-second face video with a 220 Hz tone."""
 import shutil
 import sys
 import threading
@@ -48,13 +48,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server, 
     camera.click()
     expect(camera).to_have_text("Stop camera", timeout=20000)
     expect(count).to_have_text("478 LANDMARKS" if len(sys.argv) > 1 else "0 LANDMARKS")
-    expect(page.locator("article")).to_be_hidden()
+    expect(page.locator("article")).to_be_visible()
     page.evaluate("window.capture = document.querySelector('video').srcObject")
     assert page.evaluate("capture.getAudioTracks().length === 0")
     expect(page.locator("#pitch")).to_have_text("220 Hz")
     mic.click()
     assert page.evaluate("sound.getTracks()[0].readyState === 'ended'")
     assert page.evaluate("capture.active")
+    expect(page.locator("article")).to_be_hidden()
     page.evaluate("tone.close()")
     mic.click()
     expect(page.locator("#pitch")).to_have_text("220 Hz")
@@ -90,6 +91,29 @@ with ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server, 
     page.evaluate("finish()")
     page.wait_for_function("!late.active")
     expect(page.locator("#audio-panel")).to_be_hidden()
+    if len(sys.argv) > 2:
+        upload = page.locator("#file")
+        upload.set_input_files(sys.argv[2])
+        expect(page.locator("#mode")).to_have_text("Local video", timeout=20000)
+        expect(count).to_have_text("478 LANDMARKS")
+        expect(page.locator("#metrics strong").first).to_have_text("220 Hz")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.click("#mute")
+        expect(page.locator("#mute")).to_have_text("Unmute")
+        page.click("#play")
+        expect(page.locator("#play")).to_have_text("Play")
+        page.locator("#seek").fill("4")
+        expect(page.locator("#time")).to_have_text("00:00:04")
+        page.click("#play")
+        expect(page.locator("#play")).to_have_text("Replay", timeout=10000)
+        page.click("#play")
+        expect(page.locator("#play")).to_have_text("Pause")
+        page.click("#reset")
+        expect(count).to_have_text("468 LANDMARKS")
+        expect(mic).to_be_enabled()
+        upload.set_input_files({"name":"bad.webm","mimeType":"video/webm","buffer":b"invalid"})
+        expect(page.locator("#error")).to_contain_text("Cannot play")
+        expect(count).to_have_text("468 LANDMARKS")
     assert not errors, errors
     browser.close()
     server.shutdown()

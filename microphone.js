@@ -7,10 +7,12 @@ const pitch = document.getElementById("pitch");
 const level = document.getElementById("level");
 const meter = document.getElementById("meter");
 let session;
+export let reading = null;
 
 export function stopMicrophone(message = "") {
   const previous = session;
   session = null;
+  reading = null;
   if (previous) {
     clearInterval(previous.timer);
     previous.stream?.getTracks().forEach((track) => track.stop());
@@ -27,6 +29,7 @@ export function stopMicrophone(message = "") {
   meter.value = 0;
   button.textContent = "Start microphone";
   error.textContent = message;
+  if (previous?.analyser) button.dispatchEvent(new Event("inputchange"));
 }
 
 async function start() {
@@ -70,6 +73,7 @@ async function start() {
       if (context.state !== "running") samples.fill(0);
       else analyser.getFloatTimeDomainData(samples);
       const { hz, rms } = measure(samples, context.sampleRate);
+      reading = { hz, rms };
       pitch.textContent = hz === null ? "—" : hz + " Hz";
       level.textContent = rms.toFixed(3);
       meter.value = rms;
@@ -78,6 +82,8 @@ async function start() {
     document.body.classList.add("listening");
     document.getElementById("reset").textContent = "Back to demo";
     panel.hidden = false;
+    reading = { hz: null, rms: null };
+    button.dispatchEvent(new Event("inputchange"));
   } catch (e) {
     if (session !== current) return;
     stopMicrophone(

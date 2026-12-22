@@ -32,12 +32,22 @@ Choose **Start microphone** on HTTPS or localhost. The microphone works alone or
 
 Hold a vowel and change your pitch. The app estimates pitch from 70 to 420 Hz by finding repeating patterns in the waveform. RMS measures the signal level relative to digital full scale. It depends on microphone gain and is not a sound pressure measurement. A dash means the level is too low or the estimator found no reliable pitch. Background noise and overlapping speakers can cause errors.
 
+## Local video
+
+**Open video** plays a browser-supported file from your device and releases any active camera or microphone. Nothing is uploaded. Audio plays through the speakers unless muted. Mute only affects playback, so you can still inspect the pitch and RMS charts. Use recordings you have permission to analyze.
+
+Pause to inspect a frame, drag the position slider to seek, or replay after the clip ends. Seeking clears the chart history. **Close video** releases the file and restores the demo. The slider requires a finite video duration.
+
+The charts show up to ten seconds of recent samples. Microphone mode shows pitch and RMS, camera mode shows facial movement, and combining the devices shows both. Local video uses playback time and samples while the tab is visible. It does not analyze every frame.
+
 ## Checks
 
 Run `node tests/signals.test.mjs` to check synthetic tones, quiet audio and silence at 44.1, 48 and 96 kHz.
 
 In a Python virtual environment with Playwright and Chromium installed, run
 `python tests/camera.py` from the repository root. The test uses a synthetic camera with no face. For the detection check, run `python tests/camera.py path/to/face.y4m` with a YUV4MPEG2 video showing one face. Both runs check demo playback, a simulated 220 Hz microphone, independent device shutdown, permission denial, cancellation and mobile layout.
+
+To include playback checks, run `python tests/camera.py path/to/face.y4m path/to/clip.webm`. The second file should show one face for six seconds with a continuous 220 Hz tone. This checks file analysis, pause, seek, mute, replay and recovery from an invalid file.
 
 ## Bundled files
 

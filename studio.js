@@ -1,4 +1,5 @@
-import { stopMicrophone } from "./microphone.js";
+import { bufferSize, measure } from "./signals.mjs";
+import { stopMicrophone, reading } from "./microphone.js";
 const $ = (id) => document.getElementById(id);
 const lines = (await (await fetch("face.obj")).text()).split("\n");
 const vertices = lines
@@ -24,7 +25,7 @@ $("metrics").innerHTML = labels
       "></canvas></div>",
   )
   .join("");
-const video = $("video");
+let video = $("video");
 let session = null;
 const rows = [];
 let t = 0,
@@ -95,7 +96,7 @@ function draw() {
 }
 function charts() {
   const recent = rows.slice(-150);
-  for (let i = 0; i < (session?.live ? 4 : 5); i++) {
+  for (let i = 0; i < 5; i++) {
     const bars = i === 4,
       [c, w, h] = surface(bars ? "wave" : "s" + i);
     c.strokeStyle = colors[i] || "#ad94ff";
@@ -165,14 +166,22 @@ restart();
 setInterval(() => {
   if (document.hidden) return;
   if (session?.live) {
+    if (session.url && (video.paused || video.seeking)) return;
     try {
       readFace(session);
     } catch {
-      stopCamera("Tracking failed. Please restart the camera.");
+      stopCamera(
+        "Tracking failed. Please reopen the video or restart the camera.",
+      );
     }
     return;
   }
-  if (paused || document.body.classList.contains("listening")) return;
+  if (reading) {
+    t = (performance.now() - micStart) / 1000;
+    append([null, null, null], reading);
+    return;
+  }
+  if (paused || session?.url) return;
   t = Math.round(t * 10 + 1) / 10;
   rows.shift();
   rows.push([t, ...sample(t)]);
@@ -190,7 +199,7 @@ function readFace(current) {
       c.score,
     ]),
   );
-  t = (now - current.start) / 1000;
+  t = current.url ? video.currentTime : (now - current.start) / 1000;
   const face = current.points
     ? [
         scores.browInnerUp * 100,
@@ -198,15 +207,61 @@ function readFace(current) {
         scores.jawOpen * 100,
       ]
     : [null, null, null];
-  rows.push([t, null, ...face, null]);
+  let audio = reading;
+  if (current.url) {
+    $("seek").value = t;
+    if (!video.paused) {
+      current.analyser.getFloatTimeDomainData(current.samples);
+      audio = measure(current.samples, current.context.sampleRate);
+    }
+  }
+  append(face, audio);
+}
+
+function append(face, audio) {
+  rows.push([t, audio?.hz ?? null, ...face, audio?.rms ?? null]);
   while (rows[0][0] < t - 10) rows.shift();
   render();
 }
+
+let micStart = 0;
+$("mic").addEventListener("inputchange", () => {
+  if (session?.live) return;
+  if (!reading) {
+    restart();
+    return;
+  }
+  micStart = performance.now();
+  rows.length = 0;
+  t = 0;
+  append([null, null, null], reading);
+});
 
 function stopCamera(message = "") {
   const previous = session;
   session = null;
   previous?.stream?.getTracks().forEach((track) => track.stop());
+  if (previous?.url) {
+    video.onerror =
+      video.onseeked =
+      video.onplay =
+      video.onpause =
+      video.onended =
+        null;
+    video.pause();
+    previous.context?.close();
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(previous.url);
+    // A MediaElementAudioSourceNode stays bound to its element.
+    const fresh = video.cloneNode(false);
+    video.replaceWith(fresh);
+    video = fresh;
+    video.muted = true;
+    $("transport").hidden = true;
+    $("mic").disabled = false;
+    document.body.classList.remove("file");
+  }
   video.srcObject = null;
   video.hidden = true;
   previous?.tracker?.close();
@@ -218,7 +273,8 @@ function stopCamera(message = "") {
   $("camera").textContent = "Start camera";
   $("mode").textContent = "Simulated demo";
   $("error").textContent = message;
-  restart();
+  if (reading) $("mic").dispatchEvent(new Event("inputchange"));
+  else restart();
 }
 
 async function startCamera() {
@@ -250,17 +306,7 @@ async function startCamera() {
     video.srcObject = stream;
     await video.play();
     if (session !== current) return;
-    const { FaceLandmarker, FilesetResolver } =
-      await import("./vision_bundle.mjs");
-    const tracker = await FaceLandmarker.createFromOptions(
-      await FilesetResolver.forVisionTasks("./wasm"),
-      {
-        baseOptions: { modelAssetPath: "./face.task" },
-        runningMode: "VIDEO",
-        outputFaceBlendshapes: true,
-        numFaces: 1,
-      },
-    );
+    const tracker = await createTracker();
     if (session !== current) {
       tracker.close();
       return;
@@ -295,3 +341,117 @@ $("camera").onclick = () => (session ? stopCamera() : startCamera());
 window.addEventListener("pagehide", () => {
   if (session) stopCamera();
 });
+
+async function createTracker() {
+  const { FaceLandmarker, FilesetResolver } =
+    await import("./vision_bundle.mjs");
+  return FaceLandmarker.createFromOptions(
+    await FilesetResolver.forVisionTasks("./wasm"),
+    {
+      baseOptions: { modelAssetPath: "./face.task" },
+      runningMode: "VIDEO",
+      outputFaceBlendshapes: true,
+      numFaces: 1,
+    },
+  );
+}
+
+$("open").onclick = () => $("file").click();
+$("file").onchange = (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (file) openVideo(file);
+};
+
+async function openVideo(file) {
+  stopMicrophone();
+  stopCamera();
+  const current = (session = { url: URL.createObjectURL(file) });
+  $("mic").disabled = true;
+  $("camera").textContent = "Close video";
+  $("mode").textContent = "Loading video…";
+  $("reset").textContent = "Back to demo";
+  $("pause").hidden = true;
+  const fail = () => {
+    if (session === current)
+      stopCamera(
+        "Cannot play this file. Try a browser-supported video such as WebM.",
+      );
+  };
+  try {
+    const context = (current.context = new AudioContext());
+    const analyser = (current.analyser = context.createAnalyser());
+    analyser.fftSize = bufferSize(context.sampleRate);
+    current.samples = new Float32Array(analyser.fftSize);
+    context.createMediaElementSource(video).connect(analyser);
+    current.output = context.createGain();
+    analyser.connect(current.output).connect(context.destination);
+    video.onerror = fail;
+    video.muted = false;
+    video.src = current.url;
+    video.preload = "auto";
+    await context.resume();
+    if (session !== current) return;
+    const tracker = await createTracker();
+    if (session !== current) {
+      tracker.close();
+      return;
+    }
+    current.tracker = tracker;
+    await video.play();
+    if (session !== current) return;
+    if (!video.videoWidth) {
+      fail();
+      return;
+    }
+    current.live = true;
+    document.body.classList.add("live", "file");
+    video.hidden = false;
+    $("mode").textContent = "Local video";
+    $("transport").hidden = false;
+    $("mute").textContent = "Mute";
+    $("seek").disabled = !Number.isFinite(video.duration);
+    $("seek").max = video.duration;
+    const update = () => {
+      $("play").textContent = video.ended
+        ? "Replay"
+        : video.paused
+          ? "Play"
+          : "Pause";
+    };
+    video.onplay = video.onpause = video.onended = update;
+    update();
+    video.onseeked = () => {
+      if (session !== current || video.readyState < 2) return;
+      rows.length = 0;
+      try {
+        readFace(current);
+      } catch {
+        fail();
+      }
+    };
+    rows.length = 0;
+    readFace(current);
+  } catch {
+    fail();
+  }
+}
+$("seek").oninput = () => {
+  video.currentTime = Number($("seek").value);
+};
+$("play").onclick = () => {
+  if (!video.paused) {
+    video.pause();
+    return;
+  }
+  const current = session;
+  if (video.ended) video.currentTime = 0;
+  video.play().catch(() => {
+    if (session === current) stopCamera("Playback failed.");
+  });
+};
+$("mute").onclick = () => {
+  const gain = session.output.gain;
+  gain.value = gain.value ? 0 : 1;
+  $("mute").textContent = gain.value ? "Mute" : "Unmute";
+};
