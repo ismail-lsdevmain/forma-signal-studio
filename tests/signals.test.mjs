@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bufferSize, measure } from "../signals.mjs";
+import { bufferSize, measure, toCSV } from "../signals.mjs";
 
 for (const rate of [44100, 48000, 96000]) {
   test("pitch and RMS at " + rate + " Hz", () => {
@@ -21,3 +21,25 @@ for (const rate of [44100, 48000, 96000]) {
     assert.deepEqual(measure(samples.fill(0), rate), { hz: null, rms: 0 });
   });
 }
+
+for (const rate of [44100, 48000, 96000]) {
+  test("dominant second harmonic and out-of-range tones at " + rate, () => {
+    const tone = (hz) =>
+      Float32Array.from({ length: bufferSize(rate) }, (_, i) =>
+        Math.sin((2 * Math.PI * hz * i) / rate),
+      );
+    for (const hz of [440, 500, 800, 1000]) {
+      assert.equal(measure(tone(hz), rate).hz, null);
+    }
+    for (const hz of [110, 180, 220]) {
+      const harmonic = tone(2 * hz);
+      const mixed = tone(hz).map((x, i) => 0.2 * x + 0.8 * harmonic[i]);
+      assert.equal(measure(mixed, rate).hz, hz);
+    }
+  });
+}
+
+test("CSV distinguishes missing readings from zero", () => {
+  const csv = toCSV([[1.25, null, 0, 10, 0, null, "camera"]]);
+  assert.equal(csv.split("\r\n")[1], "1.25,,0,10,0,,camera");
+});

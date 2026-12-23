@@ -13,7 +13,9 @@ export function pitch(samples, rate) {
   // would make its second peak look like a 220 Hz fundamental.
   let left = Infinity,
     center = Infinity;
+  let first;
   for (let lag = 1; lag <= maxLag + 1; lag++) {
+    if (first && lag > first.period * 2.05 + 2) break;
     let cross = 0,
       energy = 0;
     for (let j = 0; j < width; j++) {
@@ -26,13 +28,25 @@ export function pitch(samples, rate) {
     if (center > 0.8 && center > left && center >= right) {
       // Fit a parabola through the peak to estimate a fractional period.
       const offset = (left - right) / (2 * (left - 2 * center + right));
-      const hz = Math.round(rate / (lag - 1 + offset));
-      return hz >= 70 && hz <= 420 ? hz : null;
+      const period = lag - 1 + offset;
+      const hz = Math.round(rate / period);
+      const value = hz >= 70 && hz <= 420 ? hz : null;
+      // A loud second harmonic can create a peak at half the period.
+      // Only switch if the full cycle matches substantially better.
+      if (!first) {
+        if (center >= 0.93) return value;
+        first = { period, value, score: center };
+      } else if (
+        Math.abs(period / first.period - 2) < 0.05 &&
+        center > first.score + 0.07
+      ) {
+        return value;
+      }
     }
     left = center;
     center = right;
   }
-  return null;
+  return first?.value ?? null;
 }
 
 export function measure(samples, rate) {
@@ -40,4 +54,20 @@ export function measure(samples, rate) {
     samples.reduce((sum, x) => sum + x * x, 0) / samples.length,
   );
   return { rms, hz: rms > 0.008 ? pitch(samples, rate) : null };
+}
+
+export function toCSV(rows) {
+  const header = "seconds,pitch_hz,brow_pct,eye_closure_pct,jaw_pct,rms,source";
+  const lines = rows.map((row) =>
+    row
+      .map((value, i) =>
+        i === 6
+          ? value
+          : Number.isFinite(value)
+            ? Number(value.toFixed(5))
+            : "",
+      )
+      .join(","),
+  );
+  return [header, ...lines, ""].join("\r\n");
 }

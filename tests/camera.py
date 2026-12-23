@@ -1,4 +1,5 @@
 """Run from the repository root. Optional arguments: face.y4m and a 6-second face video with a 220 Hz tone."""
+import csv
 import shutil
 import sys
 import threading
@@ -18,10 +19,20 @@ with ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server, 
     errors = []
     page.on("pageerror", lambda error: errors.append(error))
     page.goto(f"http://127.0.0.1:{server.server_port}")
+    def export_rows(source):
+        with page.expect_download() as event:
+            page.click("#export")
+        with event.value.path().open(newline="") as file:
+            rows = list(csv.DictReader(file))
+        assert rows[-1]["source"] == source
+        assert float(rows[-1]["seconds"]) - float(rows[0]["seconds"]) <= 10.001
+        return rows
+
     camera = page.locator("#camera")
     count = page.locator("#count")
     expect(count).to_have_text("468 LANDMARKS")
     page.click("#pause")
+    assert len(export_rows("demo")) == 101
     page.click("#reset")
     expect(page.locator("#status")).to_have_text("Demo paused")
     page.click("#pause")
@@ -43,6 +54,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server, 
     }""")
     mic.click()
     expect(page.locator("#pitch")).to_have_text("220 Hz")
+    assert export_rows("microphone")[-1]["brow_pct"] == ""
     assert 0.69 < float(page.inner_text("#level")) < 0.72
     expect(page.locator("#scene")).to_be_hidden()
     camera.click()
@@ -50,6 +62,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server, 
     expect(count).to_have_text("478 LANDMARKS" if len(sys.argv) > 1 else "0 LANDMARKS")
     expect(page.locator("article")).to_be_visible()
     page.evaluate("window.capture = document.querySelector('video').srcObject")
+    assert export_rows("camera+mic")[-1]["pitch_hz"] == "220"
     assert page.evaluate("capture.getAudioTracks().length === 0")
     expect(page.locator("#pitch")).to_have_text("220 Hz")
     mic.click()
@@ -98,6 +111,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server, 
         expect(count).to_have_text("478 LANDMARKS")
         expect(page.locator("#metrics strong").first).to_have_text("220 Hz")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert export_rows("video")[-1]["pitch_hz"] == "220"
         page.click("#mute")
         expect(page.locator("#mute")).to_have_text("Unmute")
         page.click("#play")

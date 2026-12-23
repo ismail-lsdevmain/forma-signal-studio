@@ -1,4 +1,4 @@
-import { bufferSize, measure } from "./signals.mjs";
+import { toCSV, bufferSize, measure } from "./signals.mjs";
 import { stopMicrophone, reading } from "./microphone.js";
 const $ = (id) => document.getElementById(id);
 const lines = (await (await fetch("face.obj")).text()).split("\n");
@@ -28,6 +28,15 @@ $("metrics").innerHTML = labels
 let video = $("video");
 let session = null;
 const rows = [];
+$("export").onclick = () => {
+  const link = document.createElement("a");
+  link.download = "forma-signals.csv";
+  link.href = URL.createObjectURL(
+    new Blob([toCSV(rows)], { type: "text/csv;charset=utf-8" }),
+  );
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+};
 let t = 0,
   paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const sin = Math.sin;
@@ -148,7 +157,7 @@ function restart() {
   rows.length = 0;
   for (let i = 0; i <= 100; i++) {
     t = i / 10;
-    rows.push([t, ...sample(t)]);
+    rows.push([t, ...sample(t), "demo"]);
   }
   render();
 }
@@ -184,7 +193,7 @@ setInterval(() => {
   if (paused || session?.url) return;
   t = Math.round(t * 10 + 1) / 10;
   rows.shift();
-  rows.push([t, ...sample(t)]);
+  rows.push([t, ...sample(t), "demo"]);
   render();
 }, 100);
 
@@ -219,7 +228,14 @@ function readFace(current) {
 }
 
 function append(face, audio) {
-  rows.push([t, audio?.hz ?? null, ...face, audio?.rms ?? null]);
+  const source = session?.url
+    ? "video"
+    : !session?.live
+      ? "microphone"
+      : audio
+        ? "camera+mic"
+        : "camera";
+  rows.push([t, audio?.hz ?? null, ...face, audio?.rms ?? null, source]);
   while (rows[0][0] < t - 10) rows.shift();
   render();
 }
@@ -313,8 +329,8 @@ async function startCamera() {
     }
     Object.assign(current, { tracker, live: true, start: performance.now() });
     rows.length = 0;
-    rows.push([0, null, null, null, null, null]);
     t = 0;
+    append([null, null, null], reading);
     video.hidden = false;
     document.body.classList.add("live");
     $("pause").hidden = true;

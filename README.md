@@ -40,6 +40,8 @@ Pause to inspect a frame, drag the position slider to seek, or replay after the 
 
 The charts show up to ten seconds of recent samples. Microphone mode shows pitch and RMS, camera mode shows facial movement, and combining the devices shows both. Local video uses playback time and samples while the tab is visible. It does not analyze every frame.
 
+**Export CSV (10s)** saves up to ten seconds of recent readings locally. Export before seeking, restarting or switching inputs because these can clear the buffer. Each row includes elapsed seconds, pitch in Hz, three facial movement scores in percent, RMS and the input source. Empty cells indicate unavailable readings. The file contains no audio, images or original filenames.
+
 ## Checks
 
 Run `node tests/signals.test.mjs` to check synthetic tones, quiet audio and silence at 44.1, 48 and 96 kHz.
