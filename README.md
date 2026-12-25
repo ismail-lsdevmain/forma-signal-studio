@@ -4,7 +4,7 @@ Forma shows how your eyebrows, eyes and jaw move during interview practice. Star
 
 ![Forma showing a rotating face mesh and ten seconds of simulated readings](dashboard.png)
 
-To run the release download, extract `forma-v1.0.zip`, open a terminal in the extracted folder and run `python3 -m http.server 8765 --bind 127.0.0.1`. Open http://127.0.0.1:8765/ in Chromium.
+To run the release download, extract **Source code (zip)** from the GitHub release, open a terminal in the extracted folder and run `python3 -m http.server 8765 --bind 127.0.0.1`. Open http://127.0.0.1:8765/ in Chromium.
 
 Use Tab to reach the controls and Space to activate a focused button. The demo starts paused when reduced motion is enabled. Readings describe movement and sound. They cannot establish whether someone is telling the truth.
 
