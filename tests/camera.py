@@ -31,7 +31,16 @@ with ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server, 
     camera = page.locator("#camera")
     count = page.locator("#count")
     expect(count).to_have_text("468 LANDMARKS")
-    page.click("#pause")
+    for width in (320, 375, 768):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        for button in page.locator("button:visible").all():
+            assert button.bounding_box()["height"] >= 44
+    page.set_viewport_size({"width": 1280, "height": 800})
+    expect(page.get_by_role("img", name="Face landmark mesh")).to_be_visible()
+    page.locator("#pause").focus()
+    page.keyboard.press("Space")
+    expect(page.locator("#status")).to_have_text("Demo paused")
     assert len(export_rows("demo")) == 101
     page.click("#reset")
     expect(page.locator("#status")).to_have_text("Demo paused")
@@ -128,6 +137,9 @@ with ThreadingHTTPServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server, 
         upload.set_input_files({"name":"bad.webm","mimeType":"video/webm","buffer":b"invalid"})
         expect(page.locator("#error")).to_contain_text("Cannot play")
         expect(count).to_have_text("468 LANDMARKS")
+    page.emulate_media(reduced_motion="reduce")
+    page.reload()
+    expect(page.locator("#status")).to_have_text("Demo paused")
     assert not errors, errors
     browser.close()
     server.shutdown()

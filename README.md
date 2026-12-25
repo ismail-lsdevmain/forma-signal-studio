@@ -4,6 +4,10 @@ Forma shows how your eyebrows, eyes and jaw move during interview practice. Star
 
 ![Forma showing a rotating face mesh and ten seconds of simulated readings](dashboard.png)
 
+[Open Forma on GitHub Pages](https://ismail-lsdevmain.github.io/forma-signal-studio/)
+
+Use Tab to reach the controls and Space to activate a focused button. The demo starts paused when reduced motion is enabled. Readings describe movement and sound. They cannot establish whether someone is telling the truth.
+
 ## Run the preview
 
 From a terminal with Git and Python 3 installed, run
@@ -50,6 +54,18 @@ In a Python virtual environment with Playwright and Chromium installed, run
 `python tests/camera.py` from the repository root. The test uses a synthetic camera with no face. For the detection check, run `python tests/camera.py path/to/face.y4m` with a YUV4MPEG2 video showing one face. Both runs check demo playback, a simulated 220 Hz microphone, independent device shutdown, permission denial, cancellation and mobile layout.
 
 To include playback checks, run `python tests/camera.py path/to/face.y4m path/to/clip.webm`. The second file should show one face for six seconds with a continuous 220 Hz tone. This checks file analysis, pause, seek, mute, replay and recovery from an invalid file.
+
+## Performance
+
+Run `node tests/benchmark.mjs` to time pitch and RMS calculation on 2,048 samples at 48 kHz. Each tone gets 50 warmup calls and 500 measured calls. One Linux cloud run with Node 24.22.3 produced these timings.
+
+| Input | Median (ms) | 95th percentile (ms) |
+| --- | ---: | ---: |
+| 80 Hz | 1.152 | 1.425 |
+| 220 Hz | 0.423 | 0.557 |
+| 440 Hz (rejected) | 0.216 | 0.317 |
+
+These timings exclude camera inference, rendering and device latency. Results vary by hardware and runtime.
 
 ## Bundled files
 

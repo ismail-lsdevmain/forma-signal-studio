@@ -20,7 +20,7 @@ $("metrics").innerHTML = labels
     (name, i) =>
       "<div class=row><span>" +
       name +
-      "<strong></strong></span><canvas class=spark id=s" +
+      "<strong></strong></span><canvas aria-hidden=true class=spark id=s" +
       i +
       "></canvas></div>",
   )
